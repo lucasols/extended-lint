@@ -1,8 +1,8 @@
 use rustc_hash::FxHashMap;
 use tsrs_ast::{self as ast, Kind, ModifierFlags, Node};
 use tsrs_core::P;
-use tsrslint::rule::{Ctx, Listener, Rule, RuleDiagnostic, RuleFix, RuleMessage, RuleVisitor};
 
+use crate::engine::rule::{Ctx, Listener, Rule, RuleDiagnostic, RuleFix, RuleMessage, RuleVisitor};
 use crate::utils::{
     estree_declaration_start, skip_type_parens, start_with_comments_before,
     text_with_comments_before,
@@ -349,7 +349,6 @@ impl Visitor {
                     "moveTypeAboveUsage",
                     "Type definition should be placed directly above its first usage.",
                 ),
-                labeled_ranges: Vec::new(),
             },
             |_| fixes,
         );

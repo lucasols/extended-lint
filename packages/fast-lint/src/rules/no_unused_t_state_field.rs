@@ -1,8 +1,8 @@
 use rustc_hash::FxHashSet;
 use tsrs_ast::{Kind, Node};
 use tsrs_core::P;
-use tsrslint::rule::{Ctx, Listener, Rule, RuleMessage, RuleVisitor};
 
+use crate::engine::rule::{Ctx, Listener, Rule, RuleMessage, RuleVisitor};
 use crate::scope::{declared_names, ReferenceIndex};
 use crate::utils::{
     estree_parent, estree_property_function, estree_property_key, returned_object_literal,

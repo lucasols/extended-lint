@@ -23,7 +23,8 @@
   "files": [
     "bin",
     "lib",
-    "dist"
+    "dist",
+    "THIRD-PARTY-LICENSES"
   ],
   "repository": "github:lucaslos/eslint-plugin-extended-lint",
   "author": "Lucas Santos",

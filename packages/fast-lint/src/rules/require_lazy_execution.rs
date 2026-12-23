@@ -1,8 +1,8 @@
 use rustc_hash::FxHashSet;
 use tsrs_ast::{Kind, Node};
 use tsrs_core::P;
-use tsrslint::rule::{Ctx, Listener, Rule, RuleMessage, RuleVisitor};
 
+use crate::engine::rule::{Ctx, Listener, Rule, RuleMessage, RuleVisitor};
 use crate::utils::skip_parens;
 
 pub const NAME: &str = "require-lazy-execution";

@@ -1,8 +1,8 @@
 use regex::Regex;
 use tsrs_ast::{self as ast, Kind, ModifierFlags, Node};
 use tsrs_core::P;
-use tsrslint::rule::{Ctx, Listener, Rule, RuleMessage, RuleVisitor};
 
+use crate::engine::rule::{Ctx, Listener, Rule, RuleMessage, RuleVisitor};
 use crate::utils::skip_parens;
 
 pub const NAME: &str = "naming-convention";
@@ -87,8 +87,8 @@ pub fn create(options: Option<&serde_json::Value>) -> Result<Box<dyn Rule>, Stri
     }
     if values.is_some() {
         listeners.extend(VALUE_KINDS.iter().map(|&k| Listener::Enter(k)));
-        listeners.push(Listener::AllowPattern(Kind::ObjectLiteralExpression));
-        listeners.push(Listener::AllowPattern(Kind::ArrayLiteralExpression));
+        listeners.push(Listener::Pattern(Kind::ObjectLiteralExpression));
+        listeners.push(Listener::Pattern(Kind::ArrayLiteralExpression));
     }
     Ok(Box::new(NamingConvention {
         type_names,
@@ -198,7 +198,7 @@ impl RuleVisitor for Visitor {
     }
 
     fn visit(&mut self, ctx: &mut Ctx, listener: Listener, node: P<Node>) {
-        if let Listener::AllowPattern(_) = listener {
+        if let Listener::Pattern(_) = listener {
             if let Some(check) = &self.rule.values {
                 Self::check_assignment_pattern(ctx, check, node);
             }

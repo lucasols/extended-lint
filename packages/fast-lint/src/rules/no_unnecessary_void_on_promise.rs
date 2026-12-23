@@ -1,8 +1,8 @@
 use tsrs_ast::{self as ast, Kind, Node};
 use tsrs_checker::{Checker, SignatureKind, Type, TypeFlags};
 use tsrs_core::P;
-use tsrslint::rule::{Ctx, Listener, Rule, RuleMessage, RuleSuggestion, RuleVisitor};
 
+use crate::engine::rule::{Ctx, Listener, Rule, RuleMessage, RuleSuggestion, RuleVisitor};
 use crate::utils::{
     has_comments_outside, is_in_optional_chain, node_text, replacement_at, skip_parens,
 };

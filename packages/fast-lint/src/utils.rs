@@ -1,10 +1,44 @@
-use tsrs_ast::{self as ast, Kind, Node, SourceFile, Symbol};
-use tsrs_checker::{LiteralValue, Type, TypeFlags};
+use tsrs_ast::{self as ast, Kind, Node, SourceFile, Symbol, SymbolFlags};
+use tsrs_checker::{Checker, LiteralValue, Type, TypeFlags};
 use tsrs_compiler::Program;
-use tsrs_core::P;
-use tsrslint::rule::Ctx;
+use tsrs_core::{TextPos, P};
 
+use crate::engine::rule::Ctx;
 use crate::esquery::estree::{self, EsNode, EsType};
+
+/// The source offset of `pos`, or -1 for a synthesized node.
+pub fn pos_i32(pos: TextPos) -> i32 {
+    pos.source_offset()
+        .and_then(|offset| i32::try_from(offset).ok())
+        .unwrap_or(-1)
+}
+
+/// The node's range without its leading trivia.
+pub fn trim_node_text_range(file: P<SourceFile>, node: P<Node>) -> (i32, i32) {
+    let pos = node
+        .pos()
+        .expect_source("parsed nodes have source positions");
+    let token = tsrs_scanner::get_range_of_token_at_position(file, pos);
+    (pos_i32(token.pos()), pos_i32(node.end()))
+}
+
+pub fn union_type_parts(t: P<Type>) -> Vec<P<Type>> {
+    if t.flags().intersects(TypeFlags::Union) {
+        t.types().to_vec()
+    } else {
+        vec![t]
+    }
+}
+
+/// The type of `node`, or its constraint when it is a type parameter.
+pub fn get_constrained_type_at_location(checker: &mut Checker, node: P<Node>) -> P<Type> {
+    let t = checker.get_type_at_location(node);
+    checker.get_base_constraint_of_type(t).unwrap_or(t)
+}
+
+pub fn is_symbol_flag_set(symbol: Option<P<Symbol>>, flag: SymbolFlags) -> bool {
+    symbol.is_some_and(|symbol| symbol.flags.get().intersects(flag))
+}
 
 /// Whether `declaration` is in a default library file (`lib.*.d.ts`).
 pub fn is_default_lib_declaration(program: &Program, declaration: P<Node>) -> bool {
@@ -19,6 +53,14 @@ pub fn is_default_lib_symbol(program: &Program, symbol: P<Symbol>) -> bool {
         .declarations()
         .iter()
         .any(|&declaration| is_default_lib_declaration(program, declaration))
+}
+
+/// Whether `t` is the type of the default library's `Object` interface.
+pub fn is_global_object_type(program: &Program, t: P<Type>) -> bool {
+    t.flags().intersects(TypeFlags::Object)
+        && t.symbol().is_some_and(|symbol| {
+            symbol.name() == "Object" && is_default_lib_symbol(program, symbol)
+        })
 }
 
 /// Source text of `node` without its leading trivia, like ESLint's `sourceCode.getText(node)`.

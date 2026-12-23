@@ -1,7 +1,7 @@
 use tsrs_ast::Node;
 use tsrs_core::P;
-use tsrslint::rule::{Ctx, Listener, Rule, RuleMessage, RuleVisitor};
 
+use crate::engine::rule::{Ctx, Listener, Rule, RuleMessage, RuleVisitor};
 use crate::utils::comment_at;
 
 pub const NAME: &str = "require-description";

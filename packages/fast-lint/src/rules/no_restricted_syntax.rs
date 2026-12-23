@@ -2,10 +2,10 @@ use regex::{Captures, Regex};
 use rustc_hash::FxHashMap;
 use tsrs_ast::{self as ast, Kind, ModifierFlags, Node};
 use tsrs_core::P;
-use tsrslint::rule::{
+
+use crate::engine::rule::{
     Ctx, Listener, Rule, RuleDiagnostic, RuleFix, RuleMessage, RuleSuggestion, RuleVisitor,
 };
-
 use crate::esquery::estree::{self, EsNode, EsType, EsValue};
 use crate::esquery::parse::js_number_to_string;
 use crate::esquery::{CompiledSelector, SelectorIndex};
@@ -284,9 +284,6 @@ pub fn create(options: Option<&serde_json::Value>) -> Result<Box<dyn Rule>, Stri
             .map(Listener::Enter),
         );
     }
-    if !index.is_empty() {
-        listeners.push(Listener::AllowPattern(Kind::PropertyAssignment));
-    }
     dedupe(&mut listeners);
     Ok(Box::new(NoRestrictedSyntax {
         disallow,
@@ -344,9 +341,6 @@ impl Rule for NoRestrictedSyntax {
                 ]
                 .map(Listener::Enter),
             );
-            if !checks.selectors.is_empty() {
-                listeners.push(Listener::AllowPattern(Kind::PropertyAssignment));
-            }
             dedupe(&mut listeners);
             listeners
         });
@@ -582,7 +576,6 @@ fn diagnostic(pos: i32, end: i32, message: impl Into<String>) -> RuleDiagnostic 
         pos,
         end,
         message: report_message(message),
-        labeled_ranges: Vec::new(),
     }
 }
 
@@ -715,20 +708,6 @@ impl Visitor {
                     }
                 });
             }
-        }
-    }
-
-    /// Runs every check on `node` and its descendants: the keys of a destructuring assignment's properties,
-    /// which the walker doesn't visit.
-    fn enter_subtree(&mut self, ctx: &mut Ctx, node: P<Node>) {
-        self.enter(ctx, node);
-        let mut children = Vec::new();
-        node.for_each_child(&mut |child| {
-            children.push(child);
-            false
-        });
-        for child in children {
-            self.enter_subtree(ctx, child);
         }
     }
 
@@ -985,14 +964,7 @@ impl RuleVisitor for Visitor {
         self.listeners.as_deref().unwrap_or(&self.rule.listeners)
     }
 
-    fn visit(&mut self, ctx: &mut Ctx, listener: Listener, node: P<Node>) {
-        match listener {
-            Listener::AllowPattern(_) => {
-                if let Some(name) = node.name() {
-                    self.enter_subtree(ctx, name);
-                }
-            }
-            _ => self.enter(ctx, node),
-        }
+    fn visit(&mut self, ctx: &mut Ctx, _l: Listener, node: P<Node>) {
+        self.enter(ctx, node);
     }
 }

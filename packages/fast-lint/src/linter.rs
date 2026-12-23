@@ -1,19 +1,19 @@
 use std::borrow::Cow;
 use std::cell::RefCell;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
 use rustc_hash::{FxHashMap, FxHashSet};
 use tsrs_ast::SourceFile;
-use tsrs_compiler::{new_compiler_host, new_program, Program, ProgramOptions};
+use tsrs_compiler::{new_compiler_host, new_program, Context, Program, ProgramOptions};
 use tsrs_core::tspath::{self, Path};
-use tsrs_core::{Tristate, P};
+use tsrs_core::{CompilerOptions, Tristate, P};
+use tsrs_tsoptions::{ExtendedConfigCacheEntry, ParseConfigHost};
 use tsrs_vfs::{bundled, cachedvfs, osvfs, FS};
-use tsrslint::linter::{lint_files, Options};
-use tsrslint::rule::{Ctx, ReportedDiagnostic, Rule, RuleFix, RuleSuggestion, RuleVisitor};
-use tsrslint::tsconfig::{ExtendedConfigCache, ParseHost, TsConfigResolver};
 
 use crate::config::{Config, EnabledRule, Severity};
+use crate::engine::rule::{Ctx, Rule, RuleFix, RuleSuggestion, RuleVisitor};
+use crate::engine::runner::lint_files;
 use crate::suppressions::{line_starts, Suppressions, Suppressor};
 use crate::utils::comment_at;
 
@@ -91,18 +91,53 @@ fn base_fs() -> Arc<dyn FS> {
     Arc::new(bundled::wrap_fs(cachedvfs::from(Arc::new(osvfs::fs()))))
 }
 
-struct ProgramExtCache(&'static ExtendedConfigCache);
+/// What parsing a tsconfig reads from.
+pub struct ParseHost {
+    pub fs: Arc<dyn FS>,
+    pub cwd: String,
+}
 
-impl tsrs_tsoptions::ExtendedConfigCache for ProgramExtCache {
+impl ParseConfigHost for ParseHost {
+    fn fs(&self) -> &dyn FS {
+        &*self.fs
+    }
+    fn get_current_directory(&self) -> &str {
+        &self.cwd
+    }
+}
+
+/// The `extends` targets parsed so far, shared by the projects of a run.
+#[derive(Default)]
+struct ExtendedConfigCache {
+    entries: Mutex<FxHashMap<Path, P<ExtendedConfigCacheEntry>>>,
+}
+
+impl ExtendedConfigCache {
+    fn entries(&self) -> MutexGuard<'_, FxHashMap<Path, P<ExtendedConfigCacheEntry>>> {
+        self.entries.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+}
+
+impl tsrs_tsoptions::ExtendedConfigCache for ExtendedConfigCache {
     fn get_extended_config(
         &self,
         file_name: &str,
         path: &Path,
         resolution_stack: &[Path],
-        host: &'static dyn tsrs_tsoptions::ParseConfigHost,
-    ) -> P<tsrs_tsoptions::ExtendedConfigCacheEntry> {
-        self.0
-            .get_extended_config(file_name, path, resolution_stack, host)
+        host: &dyn ParseConfigHost,
+    ) -> P<ExtendedConfigCacheEntry> {
+        let cached = self.entries().get(path).copied();
+        // Not locked while parsing: a config that extends others comes back here.
+        cached.unwrap_or_else(|| {
+            let entry = tsrs_tsoptions::parse_extended_config(
+                file_name,
+                path.clone(),
+                resolution_stack,
+                host,
+                Some(self),
+            );
+            *self.entries().entry(path.clone()).or_insert(entry)
+        })
     }
 }
 
@@ -110,22 +145,35 @@ impl tsrs_tsoptions::ExtendedConfigCache for ProgramExtCache {
 /// doesn't exist.
 const FATAL_CONFIG_CODES: &[i32] = &[5083, 6053];
 
+/// The diagnostic's message with its chain, one message per line.
+fn message_text(d: P<tsrs_ast::Diagnostic>) -> String {
+    let mut text = Vec::new();
+    tsrs_compiler::diagnosticwriter::write_flattened_diagnostic_message(&mut text, d, "\n");
+    String::from_utf8_lossy(&text).into_owned()
+}
+
 fn diagnostic_text(d: P<tsrs_ast::Diagnostic>) -> String {
-    let message = tsrs_compiler::diagnosticwriter::flatten_diagnostic_message(d, "\n");
+    let message = message_text(d);
     match d.file() {
         Some(file) => format!("{}: TS{} {message}", file.file_name(), d.code()),
         None => format!("TS{} {message}", d.code()),
     }
 }
 
+/// Checkers per program: one per core, from 4 to 6. Each checker resolves the types its files need on its own, so more
+/// of them (tsrs's default goes up to one per core) cost CPU and memory without shortening a lint run.
+fn checker_count() -> i64 {
+    let cores = std::thread::available_parallelism().map_or(4, |n| n.get());
+    i64::try_from(cores).unwrap_or(6).clamp(4, 6)
+}
+
 pub fn run(config: &Config, opts: &LintOptions) -> Result<LintOutput, String> {
     let fs = base_fs();
-    let host: &'static ParseHost = Box::leak(Box::new(ParseHost {
+    let host = ParseHost {
         fs: Arc::clone(&fs),
         cwd: opts.root.clone(),
-    }));
-    let ext_cache: &'static ExtendedConfigCache = Box::leak(Box::default());
-    let resolver = TsConfigResolver::new(host, ext_cache);
+    };
+    let extended_configs: Arc<ExtendedConfigCache> = Arc::default();
     let mut output = LintOutput {
         files: Vec::new(),
         warnings: Vec::new(),
@@ -145,15 +193,22 @@ pub fn run(config: &Config, opts: &LintOptions) -> Result<LintOutput, String> {
             continue;
         }
         let start = Instant::now();
-        let parsed = resolver.load(&tsconfig);
-        let Some(parsed_config) = parsed.config else {
-            let errors: Vec<String> = parsed.errors.iter().map(|&d| diagnostic_text(d)).collect();
+        let (parsed, parse_errors) = tsrs_tsoptions::get_parsed_command_line_of_config_file(
+            &tsconfig,
+            Some(&CompilerOptions {
+                checkers: Some(checker_count()),
+                ..CompilerOptions::default()
+            }),
+            None,
+            &host,
+            Some(&*extended_configs),
+        );
+        let Some(parsed_config) = parsed.map(P::new) else {
+            let errors: Vec<String> = parse_errors.iter().map(|&d| diagnostic_text(d)).collect();
             return Err(format!("failed to load {tsconfig}:\n{}", errors.join("\n")));
         };
-        let config_errors: Vec<P<tsrs_ast::Diagnostic>> = parsed
-            .errors
-            .iter()
-            .copied()
+        let config_errors: Vec<P<tsrs_ast::Diagnostic>> = parse_errors
+            .into_iter()
             .chain(parsed_config.get_config_file_parsing_diagnostics())
             .collect();
         if config_errors
@@ -196,14 +251,14 @@ pub fn run(config: &Config, opts: &LintOptions) -> Result<LintOutput, String> {
             &dir,
             Arc::clone(&fs),
             &bundled::lib_path(),
-            Some(Arc::new(ProgramExtCache(ext_cache))),
+            Some(extended_configs.clone()),
             None,
             None,
         );
         let mut popts = ProgramOptions::new(parsed_config, compiler_host);
         popts.use_source_of_project_reference = true;
         popts.single_threaded = Tristate::False;
-        let program = new_program(popts);
+        let program = new_program(&Context::default(), popts).map_err(|e| e.to_string())?;
         let program_errors = program.get_program_diagnostics();
         if program_errors
             .iter()
@@ -242,7 +297,7 @@ pub fn run(config: &Config, opts: &LintOptions) -> Result<LintOutput, String> {
                 rules,
                 opts,
                 &mut output.warnings,
-            ));
+            )?);
         }
         output.timings.lint += start.elapsed();
     }
@@ -394,10 +449,7 @@ fn parsing_error(file: P<SourceFile>) -> FileResult {
                 end: pos,
                 severity: Severity::Error,
                 message_id: "",
-                message: format!(
-                    "Parsing error: {}",
-                    tsrs_compiler::diagnosticwriter::flatten_diagnostic_message(d, "\n")
-                ),
+                message: format!("Parsing error: {}", message_text(d)),
                 line,
                 column,
                 end_line: line,
@@ -474,35 +526,16 @@ fn lint_group(
     rules: &[EnabledRule],
     lint_opts: &LintOptions,
     warnings: &mut Vec<String>,
-) -> Vec<FileResult> {
+) -> Result<Vec<FileResult>, String> {
     let rule_instances = create_rules(rules);
     let severities: FxHashMap<&str, Severity> =
         rules.iter().map(|r| (r.name, r.severity)).collect();
-    let opts = Options {
-        fix: true,
-        fix_suggestions: true,
-        debug_timings: false,
-    };
-    let reported = lint_files(program, files, &rule_instances, &opts);
-
-    let mut by_file: FxHashMap<String, (P<SourceFile>, Vec<ReportedDiagnostic>)> =
-        FxHashMap::default();
-    for d in reported {
-        by_file
-            .entry(d.file.file_name().to_string())
-            .or_insert_with(|| (d.file, Vec::new()))
-            .1
-            .push(d);
-    }
+    let reported = lint_files(program, files, &rule_instances)?;
 
     let report_unused = lint_opts.report_unused_disable_directives && !lint_opts.errors_only;
     let ran: Vec<&str> = rules.iter().map(|r| r.name).collect();
-    let mut results = Vec::with_capacity(by_file.len());
-    for &file in files {
-        let mut reported = by_file
-            .remove(file.file_name())
-            .map(|(_, reported)| reported)
-            .unwrap_or_default();
+    let mut results = Vec::new();
+    for (&file, mut reported) in files.iter().zip(reported) {
         if reported.is_empty() && !report_unused {
             continue;
         }
@@ -539,8 +572,8 @@ fn lint_group(
                     column,
                     end_line,
                     end_column,
-                    fixes: d.fixes.unwrap_or_default(),
-                    suggestions: d.suggestions.unwrap_or_default(),
+                    fixes: d.fixes,
+                    suggestions: d.suggestions,
                 })
             })
             .collect();
@@ -590,7 +623,7 @@ fn lint_group(
             fixed_text,
         });
     }
-    results
+    Ok(results)
 }
 
 /// A replacement applied to the text: the original byte range and its new text.

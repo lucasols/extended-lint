@@ -2,10 +2,9 @@ use tsrs_ast::{self as ast, Kind, Node};
 use tsrs_checker::{LiteralValue, Type, TypeDataTag, TypeFlags};
 use tsrs_core::jsnum::BigIntSign;
 use tsrs_core::P;
-use tsrslint::rule::{Ctx, Listener, Rule, RuleMessage, RuleVisitor};
-use tsrslint::utils::{get_constrained_type_at_location, union_type_parts};
 
-use crate::utils::{node_text, skip_parens};
+use crate::engine::rule::{Ctx, Listener, Rule, RuleMessage, RuleVisitor};
+use crate::utils::{get_constrained_type_at_location, node_text, skip_parens, union_type_parts};
 
 pub const NAME: &str = "no-leaked-conditional-rendering";
 
@@ -349,7 +348,7 @@ fn skip_type_expressions(mut node: P<Node>) -> P<Node> {
         match node.kind() {
             Kind::AsExpression => node = node.as_as_expression().expression,
             Kind::SatisfiesExpression => node = node.as_satisfies_expression().expression,
-            Kind::NonNullExpression => node = node.as_non_null_expression().expression,
+            Kind::NonNullExpression => node = node.as_non_null_expression().expression(),
             Kind::TypeAssertionExpression => node = node.as_type_assertion().expression,
             Kind::ExpressionWithTypeArguments => {
                 node = node.as_expression_with_type_arguments().expression;
@@ -388,7 +387,7 @@ fn variable_declaration_of(ctx: &mut Ctx, identifier: P<Node>) -> Option<P<Node>
 
 fn variable_initializer(ctx: &mut Ctx, identifier: P<Node>) -> Option<P<Node>> {
     let declaration = variable_declaration_of(ctx, identifier)?;
-    declaration.as_variable_declaration().initializer.get()
+    declaration.as_variable_declaration().initializer()
 }
 
 /// `getStaticValue(left)?.value === "NaN"`: the static value is the string `"NaN"` (a string or template literal,
@@ -405,7 +404,7 @@ fn is_static_nan_string(ctx: &mut Ctx, node: P<Node>, hops: u32) -> bool {
             if variable.name.kind() != Kind::Identifier || !ast::is_var_const(declaration) {
                 return false;
             }
-            let Some(initializer) = variable.initializer.get() else {
+            let Some(initializer) = variable.initializer() else {
                 return false;
             };
             is_static_nan_string(ctx, initializer, hops + 1)

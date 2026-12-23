@@ -1,10 +1,10 @@
 use tsrs_ast::{self as ast, FunctionFlags, Kind, Node, Symbol};
 use tsrs_checker::{Checker, ObjectFlags, SignatureKind, Type, TypeFlags};
 use tsrs_core::P;
-use tsrslint::rule::{
+
+use crate::engine::rule::{
     Ctx, Listener, Rule, RuleDiagnostic, RuleMessage, RuleSuggestion, RuleVisitor,
 };
-
 use crate::esquery::estree::{self, EsType};
 use crate::utils::{
     comment_value, comments, comments_directly_before, estree_parent, explanation_anchors,
@@ -883,7 +883,6 @@ impl RuleVisitor for Visitor {
                 pos,
                 end,
                 message: RuleMessage::new("inferablePredicate", MESSAGE_INFERABLE),
-                labeled_ranges: Vec::new(),
             };
             ctx.report_diagnostic_with_suggestions(diagnostic, |ctx| {
                 vec![RuleSuggestion {

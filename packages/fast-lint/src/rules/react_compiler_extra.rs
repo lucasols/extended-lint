@@ -1,10 +1,10 @@
 use regex::Regex;
 use tsrs_ast::{self as ast, FunctionFlags, Kind, Node};
 use tsrs_core::P;
-use tsrslint::rule::{
+
+use crate::engine::rule::{
     Ctx, Listener, Rule, RuleDiagnostic, RuleMessage, RuleSuggestion, RuleVisitor,
 };
-
 use crate::utils::{
     comment_at, estree_declaration_start, estree_parent, is_estree_chain_expression, node_text,
     skip_parens,
@@ -158,12 +158,22 @@ fn member_parts(node: P<Node>) -> Option<(P<Node>, &'static str)> {
     }
 }
 
-fn is_hook_callee(call: P<Node>) -> bool {
-    estree_callee(call)
-        .and_then(identifier_name)
-        .is_some_and(|name| name.starts_with("use"))
+/// The React Compiler's own hook name check (`/^use[A-Z0-9]/`). React's `use` doesn't match it, so `use(...)` calls
+/// don't make the compiler compile a function.
+fn is_compiler_hook_name(name: &str) -> bool {
+    name.strip_prefix("use")
+        .and_then(|rest| rest.chars().next())
+        .is_some_and(|c| c.is_ascii_uppercase() || c.is_ascii_digit())
 }
 
+/// Whether the React Compiler counts `call` as a hook call when deciding if a function should be compiled.
+fn is_compiler_hook_call(call: P<Node>) -> bool {
+    estree_callee(call)
+        .and_then(identifier_name)
+        .is_some_and(is_compiler_hook_name)
+}
+
+/// Whether `call` must follow the rules of hooks, which includes React's `use(...)`.
 fn is_hook_callee_including_members(call: P<Node>) -> bool {
     let Some(callee) = estree_callee(call) else {
         return false;
@@ -241,7 +251,7 @@ fn analyze_react_behavior(node: P<Node>) -> ReactAnalysis {
                 result.contains_jsx = true;
             }
             Kind::CallExpression => {
-                if is_hook_callee(node) {
+                if is_compiler_hook_call(node) {
                     result.contains_hook_calls = true;
                 }
                 if creates_jsx(node) {
@@ -439,12 +449,7 @@ fn report_should_return_jsx(ctx: &mut Ctx, function: P<Node>) {
         return;
     };
     let (pos, end) = estree_function_range(ctx, function);
-    let diagnostic = RuleDiagnostic {
-        pos,
-        end,
-        message,
-        labeled_ranges: Vec::new(),
-    };
+    let diagnostic = RuleDiagnostic { pos, end, message };
     ctx.report_diagnostic_with_suggestions(diagnostic, |ctx| {
         let open_brace = ctx.trim(body).0 + 1;
         vec![RuleSuggestion {

@@ -1,8 +1,8 @@
 use regex::Regex;
 use tsrs_ast::{self as ast, Kind, ModifierFlags, Node};
 use tsrs_core::P;
-use tsrslint::rule::{Ctx, Listener, Rule, RuleMessage, RuleVisitor};
 
+use crate::engine::rule::{Ctx, Listener, Rule, RuleMessage, RuleVisitor};
 use crate::scope::{resolve_reference, ReferenceIndex};
 use crate::utils::{estree_identifier_key, estree_property_key, skip_parens, skip_type_parens};
 
@@ -142,7 +142,7 @@ impl Visitor {
         let Some(symbol) = ctx.checker.get_symbol_at_location_exported(type_name) else {
             return;
         };
-        if symbol == ctx.checker.unknown_symbol {
+        if ctx.checker.is_unknown_symbol(symbol) {
             return;
         }
         let Some(&declaration) = symbol.declarations().first() else {

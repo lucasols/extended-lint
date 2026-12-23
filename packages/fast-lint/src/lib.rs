@@ -1,4 +1,5 @@
 pub mod config;
+pub mod engine;
 pub mod esquery;
 pub mod linter;
 pub mod report;

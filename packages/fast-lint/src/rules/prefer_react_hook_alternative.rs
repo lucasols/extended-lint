@@ -1,8 +1,8 @@
 use rustc_hash::FxHashMap;
 use tsrs_ast::{self as ast, Kind, Node};
 use tsrs_core::P;
-use tsrslint::rule::{Ctx, Listener, Rule, RuleMessage, RuleSuggestion, RuleVisitor};
 
+use crate::engine::rule::{Ctx, Listener, Rule, RuleMessage, RuleSuggestion, RuleVisitor};
 use crate::utils::{estree_parent, is_estree_chain_expression, skip_parens};
 
 pub const NAME: &str = "prefer-react-hook-alternative";

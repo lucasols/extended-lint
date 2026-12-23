@@ -1,9 +1,8 @@
 # @ls-stack/fast-lint
 
-Type-aware lint rules running natively on [tsrs](https://github.com/maschwenk/tsrs), the Rust port of the TypeScript 7
-checker, through [tsrslint](https://github.com/maschwenk/tsrslint)'s rule framework. No ESLint, no Node type checker:
-only these rules run, against one shared program per tsconfig. It replaces the `@ls-stack/extended-lint` ESLint
-plugin, whose rules were all moved here or removed.
+Type-aware lint rules running natively on [tsrs](https://github.com/oxc-project/tsrs), the Rust port of the TypeScript 7
+checker. No ESLint, no Node type checker: only these rules run, against one shared program per tsconfig. It replaces
+the `@ls-stack/extended-lint` ESLint plugin, whose rules were all moved here or removed.
 
 ## Rules
 
@@ -700,7 +699,8 @@ Extra checks for code optimized by the React compiler:
 - object methods (`{ method() {} }`) in objects passed to or returned from hooks should be arrow functions
   (auto-fixable unless the method uses `this`)
 - React components and hooks should create JSX, call hooks or use the `"use memo"` directive (with a suggestion to
-  add it)
+  add it), otherwise the compiler silently skips them. React's `use()` doesn't count as a hook call here, as the
+  compiler ignores it when detecting components and hooks
 - functions calling hooks must be components or hooks, and functions using `"use memo"` must be named like one
 - with `disallowManualMemoization`, `useMemo` and `useCallback` calls are reported, as the compiler memoizes for you
 - functions starting with the `"use no memo"` directive are skipped (only the nearest enclosing function counts)
@@ -1005,7 +1005,7 @@ reporting directives that are unused for the remaining ESLint rules.
 - `improved-no-unnecessary-condition` reports nothing in a project without `strictNullChecks` (or `strict`), where
   every type may be nullish.
 - `no-leaked-text-in-jsx` matches the raw JSX text, so HTML entities (`&amp;&amp;`) are not decoded.
-- Types come from tsrs (TypeScript 7.1-dev semantics); printed types in messages can differ slightly from TS 5.x.
+- Types come from tsrs (TypeScript 7.1 semantics); printed types in messages can differ slightly from TS 5.x.
 - Prebuilt binaries ship for macOS (arm64, x64), Linux (x64, arm64; glibc >= 2.17, not musl/Alpine) and Windows
   x64 (also used on Windows arm64, through emulation). Elsewhere, set `FAST_LINT_BINARY` to a `cargo build --release`
   binary. The launcher prints the package version for `--version`; the binary itself prints the crate version.
@@ -1027,5 +1027,6 @@ Cross-compiling from macOS needs the Rust targets (`rustup target add x86_64-app
 x86_64-unknown-linux-gnu aarch64-unknown-linux-gnu x86_64-pc-windows-msvc`), `zig` + `cargo-zigbuild` for Linux, and
 `cargo-xwin` + Homebrew `llvm` (for `llvm-lib`) for Windows. Each platform takes about 2 minutes (fat LTO).
 
-The first build fetches tsrslint's git dependency, including its `typescript-go` submodule (~2 GB, cached in
-`~/.cargo/git`). tsrslint is pinned by commit in `Cargo.toml`; `Cargo.lock` pins the tsrs commit it was tested with.
+The tsrs crates are pinned to one exact version in `Cargo.toml`: update them together. Their Rust API changes between
+versions, and `rust-toolchain.toml` must satisfy their `rust-version`. The rule engine (`src/engine`) is derived from
+[tsrslint](https://github.com/maschwenk/tsrslint), see `THIRD-PARTY-LICENSES`.

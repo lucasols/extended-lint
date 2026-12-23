@@ -183,7 +183,7 @@ pub fn resolve_reference(checker: &mut Checker, identifier: P<Node>) -> Option<P
         _ if ast::is_declaration_name(identifier) => return None,
         _ => checker.get_symbol_at_location_exported(identifier)?,
     };
-    if symbol == checker.unknown_symbol {
+    if checker.is_unknown_symbol(symbol) {
         return None;
     }
     Some(canonical(checker, symbol))

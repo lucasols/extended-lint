@@ -1,6 +1,7 @@
 use tsrs_ast::{self as ast, Kind, ModifierFlags, Node};
 use tsrs_core::P;
-use tsrslint::rule::{Ctx, Listener, Rule, RuleMessage, RuleVisitor};
+
+use crate::engine::rule::{Ctx, Listener, Rule, RuleMessage, RuleVisitor};
 
 pub const NAME: &str = "no-default-export";
 

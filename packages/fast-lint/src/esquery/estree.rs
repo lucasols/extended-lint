@@ -7,10 +7,10 @@
 //! node is a TS node plus its level in that stack.
 
 use std::borrow::Cow;
-
 use tsrs_ast::{self as ast, Kind, ModifierFlags, Node, NodeFlags, SourceFile};
 use tsrs_core::P;
-use tsrslint::utils::trim_node_text_range;
+
+use crate::utils::trim_node_text_range;
 
 macro_rules! es_types {
     ($($name:ident),* $(,)?) => {
@@ -1357,9 +1357,9 @@ fn unary_argument(node: P<Node>) -> Option<P<Node>> {
     match node.kind() {
         Kind::PrefixUnaryExpression => Some(node.as_prefix_unary_expression().operand()),
         Kind::PostfixUnaryExpression => Some(node.as_postfix_unary_expression().operand()),
-        Kind::DeleteExpression => Some(node.as_delete_expression().expression),
+        Kind::DeleteExpression => Some(node.as_delete_expression().expression()),
         Kind::TypeOfExpression => Some(node.as_type_of_expression().expression),
-        Kind::VoidExpression => Some(node.as_void_expression().expression),
+        Kind::VoidExpression => Some(node.as_void_expression().expression()),
         _ => None,
     }
 }
@@ -1599,10 +1599,17 @@ pub fn field(es: EsNode, name: &str, file: P<SourceFile>) -> EsValue {
             }
         }
         T::SwitchCase => {
-            let clause = node.as_case_or_default_clause();
+            let is_case = node.kind() == Kind::CaseClause;
             match name {
-                "test" => child(clause.expression()),
-                "consequent" => list_skipping_absent(clause.statements().nodes()),
+                "test" => child(is_case.then(|| node.as_case_clause().expression())),
+                "consequent" => {
+                    let statements = if is_case {
+                        node.as_case_clause().statements()
+                    } else {
+                        node.as_default_clause().statements()
+                    };
+                    list_skipping_absent(statements.nodes())
+                }
                 _ => EsValue::Undefined,
             }
         }
@@ -1887,7 +1894,7 @@ pub fn field(es: EsNode, name: &str, file: P<SourceFile>) -> EsValue {
             }
         }
         T::TSNonNullExpression => match name {
-            "expression" => child(Some(node.as_non_null_expression().expression)),
+            "expression" => child(Some(node.as_non_null_expression().expression())),
             _ => EsValue::Undefined,
         },
         T::TSAsExpression | T::TSSatisfiesExpression | T::TSTypeAssertion => match name {

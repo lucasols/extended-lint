@@ -1,13 +1,13 @@
 mod common;
 
 use common::{lint_rule, Case};
+use fast_lint::engine::rule::{Ctx, Listener, Rule, RuleMessage, RuleVisitor};
 use fast_lint::scope::{declared_names, Access, ReferenceIndex};
 use indoc::indoc;
 use insta::assert_snapshot;
 use std::fmt::Write as _;
 use tsrs_ast::{Kind, Node};
 use tsrs_core::P;
-use tsrslint::rule::{Ctx, Listener, Rule, RuleMessage, RuleVisitor};
 
 /// Reports every reference to each variable whose name starts with `target`/`Target`, at the reference, with its
 /// access flags.
