@@ -700,7 +700,8 @@ Extra checks for code optimized by the React compiler:
 - object methods (`{ method() {} }`) in objects passed to or returned from hooks should be arrow functions
   (auto-fixable unless the method uses `this`)
 - React components and hooks should create JSX, call hooks or use the `"use memo"` directive (with a suggestion to
-  add it)
+  add it), otherwise the compiler silently skips them. React's `use()` doesn't count as a hook call here, as the
+  compiler ignores it when detecting components and hooks
 - functions calling hooks must be components or hooks, and functions using `"use memo"` must be named like one
 - with `disallowManualMemoization`, `useMemo` and `useCallback` calls are reported, as the compiler memoizes for you
 - functions starting with the `"use no memo"` directive are skipped (only the nearest enclosing function counts)

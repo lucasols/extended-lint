@@ -1521,3 +1521,166 @@ fn manual_memoization_ignores_other_callees() {
     "#}),
     );
 }
+
+#[test]
+fn hook_only_calling_use_should_show_error() {
+    let result = invalid(
+        RULE,
+        indoc! {r#"
+        import { use } from 'react'
+
+        export function useProjectContext() {
+          const ctx = use(ProjectContext)
+          const rootPath = ctx ? `/project/${ctx.id}` : ''
+          return { getLink: (path: string) => `${rootPath}${path}`, rootPath }
+        }
+
+        const useTheme = () => {
+          return use(ThemeContext)
+        }
+    "#},
+    );
+    assert_snapshot!(result.errors(), @r#"
+
+    - { messageId: 'fcComponentShouldReturnJsx', line: 3 }
+    - { messageId: 'fcComponentShouldReturnJsx', line: 9 }
+    "#);
+    for diagnostic in &result.diagnostics {
+        assert_eq!(diagnostic.suggestions.len(), 1);
+        assert_eq!(diagnostic.suggestions[0].message_id, "addUseMemoDirective");
+    }
+}
+
+#[test]
+fn fc_component_only_calling_use_should_show_error() {
+    let result = invalid(
+        RULE,
+        indoc! {r#"
+        import { FC, use } from 'react'
+
+        const Title: FC = () => {
+          return use(TitleContext)
+        }
+    "#},
+    );
+    assert_snapshot!(result.errors(), @r#"
+
+    - { messageId: 'fcComponentShouldReturnJsx', line: 3 }
+    "#);
+}
+
+#[test]
+fn hook_only_calling_use_prefixed_non_hooks_should_show_error() {
+    let result = invalid(
+        RULE,
+        indoc! {r#"
+        function useCurrentUser() {
+          return { user: user() }
+        }
+    "#},
+    );
+    assert_snapshot!(result.errors(), @r#"
+
+    - { messageId: 'fcComponentShouldReturnJsx', line: 1 }
+    "#);
+}
+
+#[test]
+fn hook_calling_a_hook_named_with_a_digit_is_valid() {
+    valid(
+        RULE,
+        indoc! {r#"
+        function useScene() {
+          return { scene: use3DScene() }
+        }
+    "#},
+    );
+}
+
+#[test]
+fn hook_only_calling_use_with_use_memo_directive_is_valid() {
+    valid(
+        RULE,
+        indoc! {r#"
+        import { use } from 'react'
+
+        function useProjectContext() {
+          "use memo"
+          const ctx = use(ProjectContext)
+          return { rootPath: ctx ? `/project/${ctx.id}` : '' }
+        }
+    "#},
+    );
+}
+
+#[test]
+fn hook_calling_use_and_another_hook_is_valid() {
+    valid(
+        RULE,
+        indoc! {r#"
+        import { use, useState } from 'react'
+
+        function useProjectContext() {
+          const ctx = use(ProjectContext)
+          const [count] = useState(0)
+          return { ctx, count }
+        }
+    "#},
+    );
+}
+
+#[test]
+fn component_calling_use_and_creating_jsx_is_valid() {
+    valid(
+        RULE,
+        indoc! {r#"
+        import { FC, use } from 'react'
+
+        const Title: FC = () => {
+          const title = use(TitleContext)
+          return <h1>{title}</h1>
+        }
+
+        function useTitleElement() {
+          const title = use(TitleContext)
+          return <h1>{title}</h1>
+        }
+    "#},
+    );
+}
+
+#[test]
+fn regular_function_calling_use_should_show_error() {
+    let result = invalid(
+        RULE,
+        indoc! {r#"
+        import { use } from 'react'
+
+        function getTheme() {
+          return use(ThemeContext)
+        }
+    "#},
+    );
+    assert_snapshot!(result.errors(), @r#"
+
+    - { messageId: 'functionCallingHooksMustBeComponent', line: 3 }
+    "#);
+}
+
+#[test]
+fn use_call_with_object_method_should_show_error() {
+    let result = invalid(
+        RULE,
+        indoc! {r#"
+        const result = use({
+          method() {
+            return 42
+          }
+        });
+    "#},
+    );
+    assert_snapshot!(result.errors(), @r#"
+
+    - { messageId: 'objectMethodIsNotSupported', line: 2 }
+    "#);
+}
