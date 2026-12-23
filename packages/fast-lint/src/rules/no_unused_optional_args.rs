@@ -2,8 +2,8 @@ use regex::Regex;
 use rustc_hash::FxHashSet;
 use tsrs_ast::{self as ast, Kind, ModifierFlags, Node};
 use tsrs_core::P;
-use tsrslint::rule::{Ctx, Listener, Rule, RuleMessage, RuleVisitor};
 
+use crate::engine::rule::{Ctx, Listener, Rule, RuleMessage, RuleVisitor};
 use crate::scope::ReferenceIndex;
 use crate::utils::{estree_identifier_key, estree_parent, skip_parens, skip_type_parens};
 

@@ -1,8 +1,8 @@
 use regex::Regex;
 use tsrs_ast::{Kind, ModifierFlags, Node};
 use tsrs_core::P;
-use tsrslint::rule::{Ctx, Listener, Rule, RuleMessage, RuleVisitor};
 
+use crate::engine::rule::{Ctx, Listener, Rule, RuleMessage, RuleVisitor};
 use crate::scope::{binding_symbol, ReferenceIndex};
 use crate::utils::{is_estree_chain_expression, skip_parens};
 

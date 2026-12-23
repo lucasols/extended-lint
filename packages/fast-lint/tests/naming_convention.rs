@@ -180,6 +180,19 @@ fn destructuring_assignment_targets_starting_with_double_underscore() {
 }
 
 #[test]
+fn for_of_assignment_targets_starting_with_double_underscore() {
+    let result = invalid(
+        RULE,
+        indoc! {"
+            let a, b
+            for ({ a: obj.__a, b: a } of items) {}
+            for ([__b] of items) {}
+        "},
+    );
+    assert_snapshot!(result.errors_with_columns(), @"- { messageId: 'valueName', line: 3, column: 7, endLine: 3, endColumn: 10 }");
+}
+
+#[test]
 fn bodiless_signatures_catch_params_and_other_names_are_not_values() {
     valid(
         RULE,

@@ -2,12 +2,12 @@ use rustc_hash::FxHashMap;
 use tsrs_ast::{self as ast, Kind, Node, Symbol, SymbolFlags};
 use tsrs_checker::{Checker, SignatureKind, Type, TypeFlags};
 use tsrs_core::P;
-use tsrslint::rule::{Ctx, Listener, Rule, RuleMessage, RuleSuggestion, RuleVisitor};
-use tsrslint::utils::is_symbol_flag_set;
 
+use crate::engine::rule::{Ctx, Listener, Rule, RuleMessage, RuleSuggestion, RuleVisitor};
 use crate::utils::{
     estree_parent, has_comments_outside, is_default_lib_declaration, is_default_lib_symbol,
-    is_in_optional_chain, node_text, replacement_at, skip_parens,
+    is_global_object_type, is_in_optional_chain, is_symbol_flag_set, node_text, replacement_at,
+    skip_parens,
 };
 
 pub const NAME: &str = "strict-casting";
@@ -375,7 +375,7 @@ fn may_convert_to_number(ctx: &mut Ctx, t: P<Type>, location: P<Node>) -> bool {
     {
         return true;
     }
-    if t == ctx.checker.global_object_type || is_empty_object_type(ctx.checker, t) {
+    if is_global_object_type(ctx.program, t) || is_empty_object_type(ctx.checker, t) {
         return true;
     }
     let apparent_type = ctx.checker.get_apparent_type(t);
@@ -615,7 +615,7 @@ impl StrictCasting {
         if !has_nan_part {
             return false;
         }
-        let type_string = tsrslint::utils::type_to_string(ctx.checker, arg_type);
+        let type_string = ctx.checker.type_to_string_exported(arg_type);
         ctx.report_node(
             node,
             RuleMessage::new(

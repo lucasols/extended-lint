@@ -3,8 +3,8 @@ use std::fmt::Write as _;
 use serde::Serialize;
 
 use crate::config::Severity;
+use crate::engine::rule::RuleFix;
 use crate::linter::{Diagnostic, FileResult};
-use tsrslint::rule::RuleFix;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum Format {

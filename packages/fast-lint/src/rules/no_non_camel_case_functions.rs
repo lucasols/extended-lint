@@ -1,7 +1,7 @@
 use tsrs_ast::{self as ast, Kind, Node};
 use tsrs_core::P;
-use tsrslint::rule::{Ctx, Listener, Rule, RuleMessage, RuleVisitor};
 
+use crate::engine::rule::{Ctx, Listener, Rule, RuleMessage, RuleVisitor};
 use crate::utils::skip_type_parens;
 
 pub const NAME: &str = "no-non-camel-case-functions";
@@ -76,7 +76,7 @@ impl RuleVisitor for Visitor {
         if node.body().is_none() {
             return;
         }
-        let Some(name) = node.as_function_declaration().name else {
+        let Some(name) = node.as_function_declaration().name() else {
             return;
         };
         let function_name = name.text();

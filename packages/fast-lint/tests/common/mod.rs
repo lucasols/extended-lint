@@ -3,21 +3,24 @@
     reason = "each test binary uses a different subset of the harness"
 )]
 
+mod overlay_fs;
+
 use std::cell::RefCell;
 use std::fmt::Write as _;
 use std::sync::Arc;
 
+use fast_lint::engine::rule::{ReportedDiagnostic, Rule, RuleFix};
+use fast_lint::engine::runner::lint_files;
+use fast_lint::linter::ParseHost;
 use rustc_hash::FxHashMap;
 use tsrs_ast::{SourceFile, SourceFileParseOptions};
-use tsrs_compiler::{new_compiler_host, new_program, CompilerHost, ProgramOptions};
+use tsrs_compiler::{new_compiler_host, new_program, CompilerHost, Context, ProgramOptions};
 use tsrs_core::tspath::{self, Path};
 use tsrs_core::{CompilerOptions, ScriptKind, Tristate, P};
 use tsrs_tsoptions::{self as tsoptions, ParsedCommandLine};
 use tsrs_vfs::{bundled, cachedvfs, osvfs, FS};
-use tsrslint::linter::{apply_rule_fixes, lint_files, Options};
-use tsrslint::overlayfs::OverlayFS;
-use tsrslint::rule::{ReportedDiagnostic, Rule, RuleFix};
-use tsrslint::tsconfig::ParseHost;
+
+use overlay_fs::OverlayFS;
 
 const MAX_FIX_PASSES: usize = 10;
 
@@ -187,7 +190,8 @@ pub fn lint_rule(rule: &'static dyn Rule, case: &Case) -> LintResult {
         let (next, _) = run(rule, &output, file_name);
         fix_sets = next
             .into_iter()
-            .filter_map(|d| d.fixes.filter(|f| !f.is_empty()))
+            .map(|d| d.fixes)
+            .filter(|fixes| !fixes.is_empty())
             .collect();
     }
 
@@ -208,11 +212,9 @@ fn to_diagnostic(file: P<SourceFile>, d: &ReportedDiagnostic) -> Diagnostic {
         column,
         end_line,
         end_column,
-        fixes: d.fixes.clone().unwrap_or_default(),
+        fixes: d.fixes.clone(),
         suggestions: d
             .suggestions
-            .as_deref()
-            .unwrap_or_default()
             .iter()
             .map(|s| Suggestion {
                 message_id: s.message.id,
@@ -313,16 +315,16 @@ fn run(
     let mut virtual_files: FxHashMap<String, String> = FxHashMap::default();
     virtual_files.insert(resolved.clone(), code.to_string());
     let fs: Arc<dyn FS> = Arc::new(OverlayFS::new(base_fs(), virtual_files));
-    let host: &'static ParseHost = Box::leak(Box::new(ParseHost {
+    let host = ParseHost {
         fs: Arc::clone(&fs),
         cwd: root.clone(),
-    }));
+    };
     let tsconfig = tspath::resolve_path(&root, &["tsconfig.json"]);
     let (parsed, errors) = tsoptions::get_parsed_command_line_of_config_file(
         &tsconfig,
         Some(&CompilerOptions::default()),
         None,
-        host,
+        &host,
         None,
     );
     assert!(errors.is_empty(), "tsconfig errors: {}", errors.len());
@@ -331,7 +333,7 @@ fn run(
     let compiler_host: Arc<dyn CompilerHost> = Arc::new(CachedCompilerHost { inner });
     let mut popts = ProgramOptions::new(config, compiler_host);
     popts.single_threaded = Tristate::True;
-    let program = new_program(popts);
+    let program = new_program(&Context::default(), popts).expect("not canceled");
     program.bind_source_files();
     let path = tspath::to_path(&resolved, &root, host.fs.use_case_sensitive_file_names());
     let file = program
@@ -340,10 +342,30 @@ fn run(
         .copied()
         .find(|sf| *sf.path() == path)
         .unwrap_or_else(|| panic!("{resolved} not in program"));
-    let opts = Options {
-        fix: true,
-        fix_suggestions: true,
-        debug_timings: false,
-    };
-    (lint_files(program, &[file], &[rule], &opts), file)
+    let mut results = lint_files(program, &[file], &[rule]).expect("linted");
+    (results.pop().unwrap_or_default(), file)
+}
+
+/// Applies the non-overlapping fixes in position order. Returns the new code and whether it changed.
+fn apply_rule_fixes(code: &str, mut fix_sets: Vec<Vec<RuleFix>>) -> (String, bool) {
+    for fixes in &mut fix_sets {
+        fixes.sort_by_key(|f| (f.pos, f.end));
+    }
+    fix_sets.sort_by_key(|fixes| (fixes.first().map(|f| f.pos), fixes.last().map(|f| f.end)));
+    let mut out = String::with_capacity(code.len());
+    let mut last = 0;
+    let mut fixed = false;
+    for fixes in &fix_sets {
+        if fixes.first().is_none_or(|f| last > f.pos as usize) {
+            continue;
+        }
+        for f in fixes {
+            fixed = true;
+            out.push_str(&code[last..f.pos as usize]);
+            out.push_str(&f.text);
+            last = f.end as usize;
+        }
+    }
+    out.push_str(&code[last..]);
+    (out, fixed)
 }

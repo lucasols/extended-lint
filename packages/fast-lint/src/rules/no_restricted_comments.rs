@@ -1,10 +1,10 @@
 use regex::Regex;
 use tsrs_ast::Node;
 use tsrs_core::P;
-use tsrslint::rule::{
+
+use crate::engine::rule::{
     Ctx, Listener, Rule, RuleDiagnostic, RuleMessage, RuleSuggestion, RuleVisitor,
 };
-
 use crate::utils::comments;
 
 pub const NAME: &str = "no-restricted-comments";
@@ -137,7 +137,6 @@ impl NoRestrictedComments {
                 pos,
                 end,
                 message: pattern.message(),
-                labeled_ranges: Vec::new(),
             };
             if pattern.auto_fix {
                 ctx.report_diagnostic_with_fixes(diagnostic, |ctx| {

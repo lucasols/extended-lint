@@ -380,7 +380,9 @@ fn main() -> ExitCode {
             return ExitCode::from(2);
         }
     };
-    // Type checking recurses deeply: run on a thread with a large stack, like tsrslint's headless binary.
+    // Gives each checker its own part of the import graph. Set before anything of tsrs runs.
+    tsrs_core::fast::set_enabled(true);
+    // Type checking recurses deeply: run on a thread with a large stack.
     let handle = std::thread::Builder::new()
         .name("fast-lint".to_string())
         .stack_size(512 << 20)

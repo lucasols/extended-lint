@@ -1,10 +1,9 @@
-use std::sync::LazyLock;
-
 use regex::Regex;
+use std::sync::LazyLock;
 use tsrs_ast::Node;
 use tsrs_core::P;
-use tsrslint::rule::{Ctx, Listener, Rule, RuleMessage, RuleVisitor};
 
+use crate::engine::rule::{Ctx, Listener, Rule, RuleMessage, RuleVisitor};
 use crate::utils::comments;
 
 pub const NAME: &str = "no-commented-out-code";

@@ -5,12 +5,12 @@ use tsrs_checker::{
 };
 use tsrs_compiler::Program;
 use tsrs_core::{jsnum, Tristate, P};
-use tsrslint::rule::{Ctx, Listener, Rule, RuleMessage, RuleVisitor};
-use tsrslint::utils::{get_call_signatures, is_symbol_flag_set, type_to_string, union_type_parts};
 
+use crate::engine::rule::{Ctx, Listener, Rule, RuleMessage, RuleVisitor};
 use crate::utils::{
     is_default_lib_declaration, is_default_lib_symbol, is_estree_chain_expression,
-    literal_string_value, node_text, skip_parens, string_literal_values_of_type,
+    is_global_object_type, is_symbol_flag_set, literal_string_value, node_text, skip_parens,
+    string_literal_values_of_type, union_type_parts,
 };
 
 pub const NAME: &str = "improved-no-unnecessary-condition";
@@ -49,12 +49,12 @@ impl Rule for ImprovedNoUnnecessaryCondition {
         NAME
     }
     fn create_visitor(&'static self, ctx: &mut Ctx) -> Box<dyn RuleVisitor> {
+        let options = ctx.program.options();
         Box::new(Visitor {
             rule: self,
             annotated_literals: None,
-            enabled: ctx.checker.strict_null_checks,
-            missing_elements_untyped: ctx.program.options().no_unchecked_indexed_access
-                != Tristate::True,
+            enabled: options.get_strict_option_value(options.strict_null_checks),
+            missing_elements_untyped: options.no_unchecked_indexed_access != Tristate::True,
         })
     }
 }
@@ -183,7 +183,9 @@ fn typeof_values_of_type(
     if flags.intersects(TypeFlags::Null) {
         return Some(&[TypeofValue::Object]);
     }
-    if !get_call_signatures(checker, t).is_empty()
+    if !checker
+        .get_signatures_of_type(t, SignatureKind::Call)
+        .is_empty()
         || !checker
             .get_signatures_of_type(t, SignatureKind::Construct)
             .is_empty()
@@ -193,7 +195,7 @@ fn typeof_values_of_type(
     if is_function_interface_type(checker, program, t) {
         return Some(&[TypeofValue::Function]);
     }
-    if t == checker.global_object_type {
+    if is_global_object_type(program, t) {
         return Some(NON_NULLISH_TYPEOFS);
     }
     if flags.intersects(TypeFlags::Object) {
@@ -703,7 +705,7 @@ impl Visitor {
                 "unnecessaryInCondition",
                 format!(
                     "This in check is unnecessary. Property \"{property}\" always exists on type \"{}\".{}",
-                    type_to_string(ctx.checker, t),
+                    ctx.checker.type_to_string_exported(t),
                     self.rule.in_condition_alternative
                 ),
             ),
@@ -711,7 +713,7 @@ impl Visitor {
                 "alwaysFalseInCondition",
                 format!(
                     "This in check will always be false. Property \"{property}\" does not exist on type \"{}\".{}",
-                    type_to_string(ctx.checker, t),
+                    ctx.checker.type_to_string_exported(t),
                     self.rule.in_condition_alternative
                 ),
             ),

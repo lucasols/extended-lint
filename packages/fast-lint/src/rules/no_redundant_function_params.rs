@@ -1,10 +1,9 @@
 use rustc_hash::FxHashMap;
 use tsrs_ast::{Kind, Node};
 use tsrs_core::P;
-use tsrslint::rule::{Ctx, Listener, Rule, RuleFix, RuleMessage, RuleVisitor};
-use tsrslint::utils::pos_i32;
 
-use crate::utils::{node_text, skip_parens};
+use crate::engine::rule::{Ctx, Listener, Rule, RuleFix, RuleMessage, RuleVisitor};
+use crate::utils::{node_text, pos_i32, skip_parens};
 
 pub const NAME: &str = "no-redundant-function-params";
 

@@ -1,8 +1,8 @@
 use rustc_hash::{FxHashMap, FxHashSet};
 use tsrs_ast::{self as ast, Kind, Node};
 use tsrs_core::P;
-use tsrslint::rule::{Ctx, Listener, Rule, RuleMessage, RuleVisitor};
 
+use crate::engine::rule::{Ctx, Listener, Rule, RuleMessage, RuleVisitor};
 use crate::utils::{skip_parens, skip_type_parens};
 
 pub const NAME: &str = "no-call-with-inferred-generics";
@@ -109,7 +109,7 @@ impl RuleVisitor for Visitor {
                     .is_some_and(is_type_query)
             {
                 self.type_of_aliases
-                    .insert(node.as_type_alias_declaration().name.text());
+                    .insert(node.as_type_alias_declaration().name().text());
             }
             return;
         }

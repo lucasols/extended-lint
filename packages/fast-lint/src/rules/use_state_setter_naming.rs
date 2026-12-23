@@ -1,7 +1,7 @@
 use tsrs_ast::{Kind, Node};
 use tsrs_core::P;
-use tsrslint::rule::{Ctx, Listener, Rule, RuleMessage, RuleSuggestion, RuleVisitor};
 
+use crate::engine::rule::{Ctx, Listener, Rule, RuleMessage, RuleSuggestion, RuleVisitor};
 use crate::utils::{is_in_optional_chain, skip_parens};
 
 pub const NAME: &str = "use-state-setter-naming";

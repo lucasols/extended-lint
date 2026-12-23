@@ -1,4 +1,4 @@
-use tsrslint::rule::Rule;
+use crate::engine::rule::Rule;
 
 pub mod improved_no_unnecessary_condition;
 pub mod naming_convention;

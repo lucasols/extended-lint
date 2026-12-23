@@ -1,10 +1,10 @@
 use regex::Regex;
 use tsrs_ast::{self as ast, FunctionFlags, Kind, Node};
 use tsrs_core::P;
-use tsrslint::rule::{
+
+use crate::engine::rule::{
     Ctx, Listener, Rule, RuleDiagnostic, RuleMessage, RuleSuggestion, RuleVisitor,
 };
-
 use crate::utils::{
     comment_at, estree_declaration_start, estree_parent, is_estree_chain_expression, node_text,
     skip_parens,
@@ -449,12 +449,7 @@ fn report_should_return_jsx(ctx: &mut Ctx, function: P<Node>) {
         return;
     };
     let (pos, end) = estree_function_range(ctx, function);
-    let diagnostic = RuleDiagnostic {
-        pos,
-        end,
-        message,
-        labeled_ranges: Vec::new(),
-    };
+    let diagnostic = RuleDiagnostic { pos, end, message };
     ctx.report_diagnostic_with_suggestions(diagnostic, |ctx| {
         let open_brace = ctx.trim(body).0 + 1;
         vec![RuleSuggestion {

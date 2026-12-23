@@ -1,8 +1,8 @@
 use rustc_hash::FxHashSet;
 use tsrs_ast::{self as ast, Kind, Node};
 use tsrs_core::P;
-use tsrslint::rule::{Ctx, Listener, Rule, RuleDiagnostic, RuleMessage, RuleVisitor};
 
+use crate::engine::rule::{Ctx, Listener, Rule, RuleDiagnostic, RuleMessage, RuleVisitor};
 use crate::utils::{estree_parent, member_identifier_property, skip_parens, type_annotation_range};
 
 pub const NAME: &str = "no-unnecessary-typing";
@@ -126,7 +126,6 @@ impl RuleVisitor for Visitor {
                         "unnecessaryTypeAnnotation",
                         "Unnecessary type annotation. TypeScript can infer this type from context.",
                     ),
-                    labeled_ranges: Vec::new(),
                 },
                 |ctx| vec![ctx.fix_remove_range(pos, end)],
             );

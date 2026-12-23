@@ -1,8 +1,8 @@
 use rustc_hash::FxHashMap;
 use tsrs_ast::{self as ast, Kind, Node};
 use tsrs_core::P;
-use tsrslint::rule::{Ctx, Listener, Rule, RuleMessage, RuleVisitor};
 
+use crate::engine::rule::{Ctx, Listener, Rule, RuleMessage, RuleVisitor};
 use crate::utils::{member_identifier_property, skip_parens};
 
 pub const NAME: &str = "no-call-with-explicit-generics";

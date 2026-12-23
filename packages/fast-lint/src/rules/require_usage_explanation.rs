@@ -1,7 +1,7 @@
 use tsrs_ast::{Kind, Node, SourceFile};
 use tsrs_core::P;
-use tsrslint::rule::{Ctx, Listener, Rule, RuleMessage, RuleVisitor};
 
+use crate::engine::rule::{Ctx, Listener, Rule, RuleMessage, RuleVisitor};
 use crate::esquery::estree::{self, EsNode, EsType, EsValue};
 use crate::esquery::{CompiledSelector, SelectorIndex};
 use crate::utils::{comment_value, comments, comments_directly_before, explanation_anchors};
@@ -92,9 +92,6 @@ pub fn create(options: Option<&serde_json::Value>) -> Result<Box<dyn Rule>, Stri
         .collect();
     if index.has_program_selectors() {
         listeners.push(Listener::Enter(Kind::EndOfFile));
-    }
-    if !index.is_empty() {
-        listeners.push(Listener::AllowPattern(Kind::PropertyAssignment));
     }
     Ok(Box::new(RequireUsageExplanation {
         fn_checks,
@@ -209,20 +206,6 @@ impl Visitor {
             }
         }
     }
-
-    /// Runs the selectors on `node` and its descendants: the keys of a destructuring assignment's properties, which
-    /// the walker doesn't visit.
-    fn enter_subtree(&mut self, ctx: &mut Ctx, node: P<Node>) {
-        self.run_selectors(ctx, node);
-        let mut children = Vec::new();
-        node.for_each_child(&mut |child| {
-            children.push(child);
-            false
-        });
-        for child in children {
-            self.enter_subtree(ctx, child);
-        }
-    }
 }
 
 impl RuleVisitor for Visitor {
@@ -230,15 +213,11 @@ impl RuleVisitor for Visitor {
         &self.rule.listeners
     }
 
-    fn visit(&mut self, ctx: &mut Ctx, listener: Listener, node: P<Node>) {
-        match listener {
-            Listener::AllowPattern(_) => {
-                if let Some(name) = node.name() {
-                    self.enter_subtree(ctx, name);
-                }
-            }
-            _ if node.kind() == Kind::EndOfFile => self.run_selectors(ctx, ctx.file.as_node()),
-            _ => self.run_selectors(ctx, node),
+    fn visit(&mut self, ctx: &mut Ctx, _l: Listener, node: P<Node>) {
+        if node.kind() == Kind::EndOfFile {
+            self.run_selectors(ctx, ctx.file.as_node());
+        } else {
+            self.run_selectors(ctx, node);
         }
     }
 }

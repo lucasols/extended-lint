@@ -1,8 +1,8 @@
 use rustc_hash::FxHashMap;
 use tsrs_ast::{self as ast, Kind, Node};
 use tsrs_core::P;
-use tsrslint::rule::{Ctx, Listener, Rule, RuleMessage, RuleVisitor};
 
+use crate::engine::rule::{Ctx, Listener, Rule, RuleMessage, RuleVisitor};
 use crate::scope::resolve_reference;
 use crate::utils::{estree_parent, member_identifier_property, node_text, skip_parens};
 
@@ -197,7 +197,7 @@ fn skip_type_expressions(mut node: P<Node>) -> P<Node> {
         match node.kind() {
             Kind::AsExpression => node = node.as_as_expression().expression,
             Kind::SatisfiesExpression => node = node.as_satisfies_expression().expression,
-            Kind::NonNullExpression => node = node.as_non_null_expression().expression,
+            Kind::NonNullExpression => node = node.as_non_null_expression().expression(),
             Kind::TypeAssertionExpression => node = node.as_type_assertion().expression,
             Kind::ExpressionWithTypeArguments => {
                 node = node.as_expression_with_type_arguments().expression;

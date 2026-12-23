@@ -1,7 +1,7 @@
 use tsrs_ast::{Kind, Node};
 use tsrs_core::P;
-use tsrslint::rule::{Ctx, Listener, Rule, RuleMessage, RuleVisitor};
 
+use crate::engine::rule::{Ctx, Listener, Rule, RuleMessage, RuleVisitor};
 use crate::scope::{binding_symbol, ReferenceIndex};
 use crate::utils::{
     estree_parent, is_estree_chain_expression, is_var_in_nested_block, skip_parens,

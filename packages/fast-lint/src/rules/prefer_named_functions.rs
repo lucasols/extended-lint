@@ -1,8 +1,8 @@
 use regex::Regex;
 use tsrs_ast::{self as ast, Kind, ModifierFlags, Node};
 use tsrs_core::P;
-use tsrslint::rule::{Ctx, Listener, Rule, RuleMessage, RuleSuggestion, RuleVisitor};
 
+use crate::engine::rule::{Ctx, Listener, Rule, RuleMessage, RuleSuggestion, RuleVisitor};
 use crate::utils::{node_text, skip_parens};
 
 pub const NAME: &str = "prefer-named-functions";
